@@ -2,7 +2,7 @@ import datetime as dt
 import unittest
 from urllib.error import HTTPError, URLError
 from io import BytesIO
-from diagnostics import (sitemap_urls,load_sitemap,SITEMAP,SitemapRedirectError,sample,inspect_sample,extended_windows,long_periods,new_query_candidates)
+from diagnostics import (sitemap_urls,load_sitemap,SITEMAP,SitemapRedirectError,CORE_URLS,sample,inspect_sample,extended_windows,long_periods,new_query_candidates)
 
 class DiagnosticsTests(unittest.TestCase):
     def test_sitemap_scope(self):
@@ -16,6 +16,22 @@ class DiagnosticsTests(unittest.TestCase):
         day = dt.date(2026,11,27)
         self.assertEqual(len(set(sample(urls,day))),20)
         self.assertFalse(set(sample(urls,day)) & set(sample(urls,day+dt.timedelta(days=1))))
+
+    def test_core_sampling_stays_bounded_and_rotates(self):
+        day = dt.date(2026,12,3)
+        other = ["https://koolo.app/guide/" + str(i) + "/" for i in range(50)]
+        urls = list(CORE_URLS) + other + [CORE_URLS[0]]
+        first = sample(urls, day)
+        second = sample(urls, day + dt.timedelta(days=1))
+        self.assertEqual(first[:10], list(CORE_URLS))
+        self.assertEqual(second[:10], list(CORE_URLS))
+        self.assertEqual(len(set(first)), 20)
+        self.assertFalse(set(first[10:]) & set(second[10:]))
+        self.assertEqual(sample(other[:2], day, 20), sample(other[:2], day))
+        self.assertEqual(set(sample(other[:2], day)), set(other[:2]))
+        self.assertEqual(sample(urls, day, 0), [])
+        self.assertEqual(sample(urls, day, 3), list(CORE_URLS[:3]))
+        self.assertNotIn(CORE_URLS[0], sample(other, day))
 
     def test_inspection_stops_on_denied(self):
         def denied(*args):
