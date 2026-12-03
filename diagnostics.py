@@ -11,6 +11,10 @@ PROPERTY = "sc-domain:koolo.app"
 SITEMAP = "https://koolo.app/sitemap.xml"
 INSPECT = "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect"
 CAP = 20
+# Reserve daily slots only for canonical core URLs actually present in the sitemap.
+CORE_URLS = tuple("https://koolo.app" + prefix + path
+                  for prefix in ("", "/en")
+                  for path in ("/", "/learn/", "/chat/", "/explore/", "/teacher/"))
 
 def extended_windows(end, length):
     start = end - dt.timedelta(days=length-1)
@@ -86,10 +90,17 @@ def load_sitemap(open_request=None, pause=sleep):
     return sitemap_urls(payload)
 
 def sample(urls,today,cap=CAP):
-    if not urls:
+    if cap <= 0:
         return []
-    offset = today.toordinal()*cap % len(urls)
-    return [urls[(offset+i)%len(urls)] for i in range(min(cap,len(urls)))]
+    urls = list(dict.fromkeys(urls))
+    available = set(urls)
+    fixed = [url for url in CORE_URLS if url in available][:cap]
+    remainder = [url for url in urls if url not in set(fixed)]
+    slots = min(cap-len(fixed), len(remainder))
+    if not slots:
+        return fixed
+    offset = today.toordinal()*slots % len(remainder)
+    return fixed + [remainder[(offset+i)%len(remainder)] for i in range(slots)]
 
 def inspect_url(token,site,url):
     body = {"inspectionUrl":url,"siteUrl":site,"languageCode":"en-US"}
@@ -136,7 +147,7 @@ def inspect_sample(token,site,today,load=load_sitemap,inspect=inspect_url):
             rows.append({"url":url,"status":"unknown"})
     return {"status":"sampled" if rows else "no_urls","date":str(today),
             "eligible":len(urls),"planned":len(targets),"rows":rows,
-            "limitation":"Rotating sample, not full coverage or live test."}
+            "limitation":"Core URLs in the sitemap daily, remaining slots rotate; not full coverage or live test."}
 
 def new_query_candidates(current,previous):
     a = current["groups"]["query"]
